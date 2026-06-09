@@ -1,0 +1,287 @@
+name: Release
+
+# v0.9 status: DRY-RUN scaffolding with canvas-core sibling checkout WIRED +
+# signing infrastructure SCAFFOLDED.
+# crewmap is not yet a git repo and has not been pushed to GitHub.
+# This workflow is staged on disk so that the moment a `git init` + `gh repo create`
+# happens at v1.0, the cross-platform Tauri build matrix is ready to fire.
+#
+# Triggers:
+#   - Tag push matching v*.*.* (e.g. v1.0.0, v0.8.0-beta.1)
+#   - Manual via workflow_dispatch (re-run without re-tagging)
+#
+# Outputs:
+#   - Per-platform installers attached as artifacts
+#   - Draft GitHub Release with all installers attached
+#
+# What is NOT in v0.9 (deferred to v1.0+):
+#   - Actual cert purchases (Windows EV ~$200-700/yr, Apple Developer ~$99/yr) — gated by budget-analyzer-pm
+#   - Auto-update endpoint generation (Tauri updater plugin install + keypair generation — v1.1+ candidate)
+#   - First real CI run (gated by OAuth secret rotation per LAUNCH_CHECKLIST.md § CRITICAL)
+#
+# Resolved in v0.9:
+#   - Windows code-signing scaffold — tauri.conf.json bundle.windows.certificateThumbprint slot
+#     (empty default) + scripts/sign-windows.ps1 post-bundle helper (env-var driven, no-op
+#     without thumbprint). Conditional CI step below gated on secrets.WINDOWS_CERT_THUMBPRINT.
+#   - macOS code-signing + notarization scaffold — tauri.conf.json bundle.macOS.signingIdentity
+#     slot (null default) + entitlements.plist (sandbox: false, network client, user-selected
+#     file read-write) + scripts/notarize-macos.sh post-bundle helper. tauri-action also reads
+#     APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID env vars natively. Conditional CI steps below
+#     gated on the matching secrets.
+#
+# Resolved in v0.8:
+#   - canvas-core sibling checkout (Option A from .github/workflows/README.md):
+#     parallel actions/checkout into ./crewmap + ./canvas-core, with defaults.run
+#     working-directory set to crewmap so "file:../canvas-core" resolves correctly.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Release notes (will be the draft release body)"
+        required: false
+        default: "crewmap release. See CHANGELOG.md for details."
+
+jobs:
+  build:
+    name: ${{ matrix.platform }} (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows x64
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: ""
+          # macOS universal (arm64 + x86_64)
+          - platform: macos-latest
+            target: universal-apple-darwin
+            args: "--target universal-apple-darwin"
+          # Linux x64 (AppImage best-effort per architecture-report.md)
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+    # All bun / cargo / shell steps run from inside crewmap/ so that
+    # "file:../canvas-core" resolves to the sibling checkout.
+    # The tauri-action step has its own `projectPath` parameter set below.
+    defaults:
+      run:
+        working-directory: crewmap
+    # v0.9 — job-level env block. Promoting secrets to job env at this
+    # level makes them visible to step `if:` expressions (step-level env
+    # is NOT visible to step `if:` because the step hasn't started when
+    # the conditional evaluates). All empty in v0.9 default; populated
+    # only when the matching repo secrets exist.
+    env:
+      CREWMAP_SIGN_WINDOWS_THUMBPRINT: ${{ secrets.WINDOWS_CERT_THUMBPRINT }}
+      CREWMAP_APPLE_ID: ${{ secrets.APPLE_ID }}
+      CREWMAP_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      CREWMAP_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      # ---------- Source checkout ----------
+      #
+      # We check out two repos in parallel:
+      #   1) eugine8248/crewmap  → ./crewmap        (this repo)
+      #   2) eugine8248/canvas-core → ./canvas-core (sibling package)
+      #
+      # The package.json references canvas-core via "file:../canvas-core",
+      # so the on-disk layout must look like:
+      #
+      #   $GITHUB_WORKSPACE/
+      #     crewmap/
+      #       package.json   (references file:../canvas-core)
+      #       src-tauri/
+      #       ...
+      #     canvas-core/
+      #       package.json
+      #       src/
+      #
+      # actions/checkout@v4 with path: ../canvas-core would land OUTSIDE the
+      # workspace and Actions disallows that. So we check both out into named
+      # subdirs under the workspace AND set defaults.working-directory.
+      # Resolves canvas-core sibling-checkout TODO (v0.7 deferred concern,
+      # resolved in v0.8 per .github/workflows/README.md § canvas-core in CI
+      # Option A — same-workspace checkout).
+      - name: Checkout crewmap
+        uses: actions/checkout@v4
+        with:
+          path: crewmap
+
+      - name: Checkout canvas-core (sibling)
+        uses: actions/checkout@v4
+        with:
+          repository: eugine8248/canvas-core
+          path: canvas-core
+          # ref: v0.1.0 once canvas-core is tagged; until then track main.
+          ref: main
+
+      # ---------- Node + Bun (renderer build) ----------
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.0"
+
+      # ---------- Rust (Tauri backend) ----------
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
+
+      # ---------- Cache (cargo + node modules) ----------
+      - name: Cache Cargo registry + target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crewmap/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('crewmap/src-tauri/Cargo.lock', 'crewmap/src-tauri/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      # ---------- Linux native deps ----------
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev
+
+      # ---------- canvas-core sibling install + build ----------
+      # The crewmap package.json references "@crewmap/canvas-core" via
+      # "file:../canvas-core", which Bun resolves at install time. For the
+      # link to work, canvas-core must have its own dependencies installed
+      # and (if it ships transpiled output) its build artifacts present.
+      # The actions/checkout for canvas-core happened above.
+      - name: Install + build canvas-core
+        working-directory: canvas-core
+        run: |
+          bun install
+          bun run build
+
+      # ---------- Renderer install + build ----------
+      - name: Install renderer dependencies
+        run: bun install
+
+      - name: Typecheck (renderer)
+        run: bun run typecheck
+
+      - name: Run Rust tests
+        working-directory: crewmap/src-tauri
+        run: cargo test --lib
+
+      # ---------- Tauri build + draft release ----------
+      #
+      # v0.9 — signing env vars are forwarded via env: block. ALL are
+      # OPTIONAL; tauri-action treats missing values as "skip signing /
+      # notarization" (the v0.9 default). When the user populates the
+      # matching repo secrets at v1.0+, the same workflow run signs +
+      # notarizes without any YAML edit. The trailing scripts/sign-windows.ps1
+      # + scripts/notarize-macos.sh steps below are belt+suspenders for
+      # local + CI parity.
+      #
+      # When v0.9 budget event fires and certs are bought:
+      #   APPLE_CERTIFICATE              — base64-encoded .p12 of Developer ID Application
+      #   APPLE_CERTIFICATE_PASSWORD     — password for the .p12
+      #   APPLE_SIGNING_IDENTITY         — e.g. "Developer ID Application: <Name> (<TeamID>)"
+      #   APPLE_ID                       — Apple ID email used for notarization
+      #   APPLE_PASSWORD                 — app-specific password (NOT your Apple ID password)
+      #   APPLE_TEAM_ID                  — 10-character team ID
+      #   WINDOWS_CERTIFICATE            — base64-encoded .pfx
+      #   WINDOWS_CERTIFICATE_PASSWORD   — password for the .pfx
+      #   WINDOWS_CERT_THUMBPRINT        — 40-char SHA1 thumbprint of the imported cert
+      #   TAURI_SIGNING_PRIVATE_KEY      — for the updater (v1.0+ candidate; deferred)
+      #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+      - name: Build Tauri app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # macOS signing — tauri-action consumes these natively. All
+          # empty in v0.9 (no secrets set yet); when populated, signing +
+          # notarization run during bundling.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Windows signing — tauri-action consumes these natively too.
+          # All empty in v0.9.
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        with:
+          projectPath: crewmap
+          tagName: ${{ github.ref_name }}
+          releaseName: "crewmap ${{ github.ref_name }}"
+          releaseBody: ${{ github.event.inputs.release_notes || 'crewmap release. See CHANGELOG.md and LAUNCH_CHECKLIST.md for details.' }}
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      # ---------- v0.9 post-bundle signing helpers (conditional / no-op without secrets) ----------
+      #
+      # These steps are belt+suspenders to the env-driven tauri-action
+      # signing path above. They invoke the same scripts a developer can
+      # run locally, so the CI + local paths stay in sync.
+      #
+      # Each step is gated on the matching secret being present. GitHub
+      # Actions does NOT allow `if: secrets.X != ''` directly (secrets
+      # context is not available in `if` expressions on older runners); we
+      # work around it by promoting the secret to an env var on the step
+      # and reading it in the runtime `if`.
+      #
+      # When the secret is unset, the env var is empty and the script
+      # exits cleanly with a "skipping" log line — matching the v0.9
+      # default of unsigned bundles.
+      - name: Sign Windows artifacts (v0.9 scaffold)
+        if: matrix.platform == 'windows-latest' && env.CREWMAP_SIGN_WINDOWS_THUMBPRINT != ''
+        shell: pwsh
+        run: pwsh scripts/sign-windows.ps1
+
+      - name: Notarize macOS artifacts (v0.9 scaffold)
+        if: matrix.platform == 'macos-latest' && env.CREWMAP_APPLE_ID != '' && env.CREWMAP_APPLE_PASSWORD != '' && env.CREWMAP_APPLE_TEAM_ID != ''
+        env:
+          # Re-export the job-level CREWMAP_APPLE_* env vars into the
+          # plain APPLE_* names that scripts/notarize-macos.sh expects.
+          APPLE_ID: ${{ env.CREWMAP_APPLE_ID }}
+          APPLE_PASSWORD: ${{ env.CREWMAP_APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ env.CREWMAP_APPLE_TEAM_ID }}
+        run: bash scripts/notarize-macos.sh
+
+      # ---------- Per-platform artifact upload (belt + suspenders) ----------
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: crewmap-${{ matrix.platform }}-${{ matrix.target }}
+          # Paths here are RELATIVE TO THE REPO ROOT (defaults.working-directory
+          # does NOT apply to actions/upload-artifact's `path` field — it's a
+          # workspace-rooted glob set, not a shell command).
+          path: |
+            crewmap/src-tauri/target/release/bundle/**/*.exe
+            crewmap/src-tauri/target/release/bundle/**/*.msi
+            crewmap/src-tauri/target/release/bundle/**/*.dmg
+            crewmap/src-tauri/target/release/bundle/**/*.app
+            crewmap/src-tauri/target/release/bundle/**/*.AppImage
+            crewmap/src-tauri/target/release/bundle/**/*.deb
+            crewmap/src-tauri/target/universal-apple-darwin/release/bundle/**/*.dmg
+          if-no-files-found: warn
+          retention-days: 14

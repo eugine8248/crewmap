@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0a0a0f" />
+  <meta name="description" content="crewmap — design your Claude Code agent system. Watch it run. A Tauri 2 desktop canvas for .claude/ agent directories. Use side-by-side with Emdash." />
+  <meta name="keywords" content="claude code, agent system, .claude, canvas, IDE, tauri, desktop, agent orchestration, emdash" />
+
+  <!-- Open Graph (for when hosted) -->
+  <meta property="og:title" content="crewmap — design your Claude Code agent system. Watch it run." />
+  <meta property="og:description" content="Emdash runs your agents. Crewmap is where you design them — and where you watch them run." />
+  <meta property="og:type" content="website" />
+  <!-- TODO (user-action) once hosted: <meta property="og:url" content="https://crewmap.dev" /> -->
+  <!-- TODO (user-action) once hosted: <meta property="og:image" content="https://crewmap.dev/img/og-card.png" /> -->
+
+  <title>crewmap — design your Claude Code agent system. Watch it run.</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ===================================================
+       Top nav
+       =================================================== -->
+  <header class="topnav">
+    <div class="topnav-inner">
+      <a class="brand" href="#top"><span class="brand-dot"></span>crewmap</a>
+      <nav class="topnav-links">
+        <a href="#features">Features</a>
+        <a href="#vs-emdash">vs Emdash</a>
+        <a href="#faq">FAQ</a>
+        <a href="#install">Get it</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ===================================================
+       Hero
+       =================================================== -->
+  <main id="top">
+    <section class="hero" style="border-top: none;">
+      <div class="container">
+        <span class="placeholder-badge">v0.8 · pre-launch</span>
+        <h1>Design your Claude&nbsp;Code agent system.<br>Watch it run.</h1>
+        <p class="hero-sub">
+          Emdash <em>runs</em> your agents.
+          <strong>crewmap is where you <em>design</em> them — and where you watch them run.</strong>
+          Use both, side-by-side.
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#install">Build from source</a>
+          <a class="btn btn-secondary" href="#vs-emdash">See vs Emdash →</a>
+        </div>
+
+        <div class="hero-screenshot">
+          <img
+            src="screenshots/02-canvas-claudeagent.png"
+            alt="crewmap canvas loaded with a real ClaudeAgent root — 86 nodes, 80 edges, watching + live"
+            style="display: block; width: 100%; height: auto; border-radius: 8px;" />
+          <p style="margin-top: 16px; color: var(--fg-muted); font-size: 0.9rem;">
+            crewmap loaded with a real <code>ClaudeAgent/</code> agents-root: 86 nodes scanned,
+            80 derived edges, file watcher + live monitor active.
+            <em>Captured v0.8 from a production Tauri build.</em>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================
+         Features
+         =================================================== -->
+    <section id="features">
+      <div class="container">
+        <h2>What it does</h2>
+        <p class="section-lead">
+          crewmap reads any folder containing <code>.claude/</code>,
+          <code>builders/</code>, <code>quality/</code>, <code>research/</code>,
+          <code>specialty/</code>, or <code>session-registry.yaml</code> and renders
+          it as a 2D canvas. Edit edges. Fire PMs into your terminal. Watch live
+          activity as a pulse ring on each node.
+        </p>
+
+        <div class="feature-grid">
+          <div class="feature-card">
+            <h3>Spatial canvas</h3>
+            <p>Your agent system is a graph, not a list. Master Agent dispatches PMs, PMs dispatch specialists, specialists escalate. Crewmap renders it as one spatial brain.</p>
+            <span class="since">since v0.1</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Reads the filesystem</h3>
+            <p>Walks any folder with <code>builders/</code> or <code>.claude/</code>. YAML frontmatter and <code>session-registry.yaml</code> drive the canvas. No imports, no config files.</p>
+            <span class="since">since v0.1</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Drawable edges</h3>
+            <p>Drag from one handle to another. Pick dispatch / handoff / escalation. Persisted to SQLite. Survives re-scans — user-drawn edges are never wiped by the scanner.</p>
+            <span class="since">since v0.3</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Fire a PM from canvas</h3>
+            <p>Click a PM → DispatchActions row appears → Fire opens a new terminal at that PM's project dir with <code>claude</code> queued. Pause / Resume / Kill / Reset write to <code>session-registry.yaml</code>.</p>
+            <span class="since">since v0.4</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Live monitor (pulse ring)</h3>
+            <p>Tails <code>~/.claude/projects/*.jsonl</code>. Green pulse = live. Yellow = recent. Red = error. Gray = idle. Activity timeline shows last 10 entries per node.</p>
+            <span class="since">since v0.6</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Privacy by construction</h3>
+            <p><strong>Metadata only.</strong> No prompts, no responses, no tool inputs cross the IPC boundary. Enforced by the <code>ActivityEntry</code> struct field set + a cybersec unit test.</p>
+            <span class="since">since v0.6</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Undo / redo</h3>
+            <p>50-op linear stack for canvas operations (move / resize / edge ops). <code>mod+z</code>, <code>mod+shift+z</code>, <code>mod+y</code>. Dispatch actions deliberately excluded — those write to your real project state.</p>
+            <span class="since">since v0.5</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Keyboard-first</h3>
+            <p>Every action has a shortcut. Press <code>?</code> for the platform-aware overlay. Input-focus aware — typing in the filter doesn't trigger.</p>
+            <span class="since">since v0.5</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Concerns view</h3>
+            <p>Reads <code>&lt;canvas-root&gt;/.agent-context/concerns.md</code> and renders structured entries inside the app. Filter by phase or specialist.</p>
+            <span class="since">since v0.5</span>
+          </div>
+
+          <div class="feature-card">
+            <h3>Tauri 2 — ~8 MB target</h3>
+            <p>Native shell. Webview2 / WKWebView / WebKitGTK. No Node runtime bundled. Compare with Electron-based competitors at 80-150 MB.</p>
+            <span class="since">since v0.1</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================
+         vs Emdash
+         =================================================== -->
+    <section id="vs-emdash">
+      <div class="container">
+        <h2>vs Emdash</h2>
+        <p class="section-lead">
+          Emdash (YC W26) is the parallel-execution runner — git worktrees, 27 CLI agents, Kanban board.
+          Crewmap is the canvas / IDE for your agent system. They sit on different axes.
+          <strong>Use both.</strong>
+        </p>
+
+        <div class="comparison">
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>crewmap</th>
+                <th>Emdash</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Primary view</td>
+                <td>Canvas — spatial graph</td>
+                <td>Kanban + tabbed terminals</td>
+              </tr>
+              <tr>
+                <td>What you do with it</td>
+                <td><strong>Design</strong> an agent system. <strong>Observe</strong> what's live.</td>
+                <td><strong>Run</strong> agents in parallel, isolated worktrees.</td>
+              </tr>
+              <tr>
+                <td>Edits agent definitions in-app?</td>
+                <td class="yes">yes</td>
+                <td class="no">no</td>
+              </tr>
+              <tr>
+                <td>Multi-agent topology</td>
+                <td class="yes">first-class edges</td>
+                <td class="no">none</td>
+              </tr>
+              <tr>
+                <td>Live monitor of running agents</td>
+                <td>pulse ring + timeline (metadata only)</td>
+                <td>full terminal tabs</td>
+              </tr>
+              <tr>
+                <td>Parallel worktree execution</td>
+                <td class="no">no (out of scope)</td>
+                <td class="yes">core IP</td>
+              </tr>
+              <tr>
+                <td>Provider scope</td>
+                <td>Claude Code first; framework-agnostic file-readers</td>
+                <td>27 CLI agents auto-detected</td>
+              </tr>
+              <tr>
+                <td>Shell</td>
+                <td>Tauri 2 (~8 MB installer)</td>
+                <td>Electron (~80-150 MB)</td>
+              </tr>
+              <tr>
+                <td>Issue tracker integration</td>
+                <td class="no">no</td>
+                <td class="yes">Linear, Jira, GitHub, Asana, GitLab</td>
+              </tr>
+              <tr>
+                <td>PR review surface</td>
+                <td class="no">no</td>
+                <td class="yes">Monaco diff inside the app</td>
+              </tr>
+              <tr>
+                <td>License</td>
+                <td>TBD at v1.0 (MIT or Apache-2.0)</td>
+                <td>Apache-2.0</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p style="margin-top: 32px; color: var(--fg-muted);">
+          Long-form comparison: <a href="comparison.md" style="color: var(--accent);">comparison.md</a>.
+          Sourced from the
+          <a href="../../%2E%2E/Documents/claude%20report/research/emdash-deep-dive-2026-05-21.md" style="color: var(--accent);" title="local-only path — replace with public link when hosted">Emdash deep-dive research note</a>.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================================================
+         FAQ
+         =================================================== -->
+    <section id="faq" class="faq">
+      <div class="container">
+        <h2>FAQ</h2>
+        <p class="section-lead">Common questions. Full version: <a href="faq.md" style="color: var(--accent);">faq.md</a>.</p>
+
+        <details>
+          <summary>Is crewmap free?</summary>
+          <p>Yes. v0.x and v1.0 are free + open source. License TBD at v1.0 (MIT or Apache-2.0).</p>
+        </details>
+
+        <details>
+          <summary>Does crewmap run agents itself?</summary>
+          <p>No. crewmap is design-time + observation. To execute, click Fire on a PM node — crewmap opens your normal terminal with <code>claude</code> queued. For parallel + isolated execution, use Emdash alongside.</p>
+        </details>
+
+        <details>
+          <summary>Can it read my Claude Code chat history?</summary>
+          <p>The v0.6 live-monitor tails <code>~/.claude/projects/*.jsonl</code> — but only metadata crosses the IPC boundary. Timestamps, tool names, subagent_type / skill literals, error flags, session UUIDs. No prompt text. No assistant responses. No tool inputs. No thinking blocks. Enforced by the <code>ActivityEntry</code> struct field set + cybersec unit test.</p>
+        </details>
+
+        <details>
+          <summary>What folder do I point it at?</summary>
+          <p>Any folder containing <code>builders/</code>, <code>quality/</code>, <code>research/</code>, <code>specialty/</code>, <code>_routines/</code>, <code>_meta/</code>, <code>.claude/agents/</code>, or <code>session-registry.yaml</code>. Crewmap scans the tree and renders.</p>
+        </details>
+
+        <details>
+          <summary>Does it work on macOS / Linux / Windows?</summary>
+          <p>All three. Windows 10+ (Webview2 primary), macOS 12+ (WKWebView universal binary), Linux Ubuntu 22.04+ (WebKitGTK AppImage best-effort).</p>
+        </details>
+
+        <details>
+          <summary>Does crewmap collect telemetry?</summary>
+          <p>No. Zero analytics. Zero phone-home. Zero login. Local-first SQLite cache. Filesystem is the source of truth.</p>
+        </details>
+
+        <details>
+          <summary>How does it compare to Emdash?</summary>
+          <p>Different axes. crewmap = design + observe. Emdash = parallel execution. <a href="comparison.md" style="color: var(--accent);">See the full side-by-side</a>.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===================================================
+         Install
+         =================================================== -->
+    <section id="install">
+      <div class="container">
+        <h2>Get it</h2>
+        <p class="section-lead">
+          v0.8 builds a working Windows MSI + NSIS bundle locally
+          (see <a href="../BUILDS.md" style="color: var(--accent);">BUILDS.md</a>).
+          v1.0 will ship signed pre-built <code>.exe</code> / <code>.dmg</code> / <code>.AppImage</code> via GitHub Releases.
+        </p>
+
+        <h3 style="margin-top: 32px;">Prerequisites</h3>
+        <ul style="color: var(--fg-muted);">
+          <li>Rust 1.77+ (<code>rustup show</code> to verify)</li>
+          <li>Bun 1.3+ (Windows users: <code>bun install</code> avoids the <code>npm install</code> EPERM trap)</li>
+          <li>Node 22+ (for the Tauri CLI runtime)</li>
+        </ul>
+
+        <h3>Build</h3>
+        <pre><code># 1. Build the sibling canvas-core package once
+cd ../canvas-core
+bun install
+bun run build
+
+# 2. Crewmap
+cd ../crewmap
+bun install
+bun run tauri:dev    # dev mode
+bun run tauri:build  # production .exe / .dmg / .AppImage
+</code></pre>
+
+        <h3>Status</h3>
+        <p style="color: var(--fg-muted);">
+          v0.8 shipped 2026-05-21 — cross-platform bundle preparation cycle. Working Windows
+          MSI + NSIS produced locally (3.2 MB / 2.4 MB respectively — well under the 60 MB target).
+          Next cycle: v0.9 — signing infrastructure scaffolding (no certs purchased).
+          v1.0 ETA gated by code-signing budget event + OAuth secret rotation (per <code>LAUNCH_CHECKLIST.md</code>).
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================
+       Footer
+       =================================================== -->
+  <footer>
+    <div class="container">
+      <p>
+        crewmap · v0.8 · 2026 ·
+        <a href="../README.md">README</a> ·
+        <a href="../ARCHITECTURE.md">Architecture</a> ·
+        <a href="../BUILDS.md">Builds</a> ·
+        <a href="../LAUNCH_CHECKLIST.md">Launch checklist</a>
+      </p>
+      <p style="margin-top: 8px;">
+        Built by a video editor who got tired of opening 8 terminal tabs to see one agent system.
+      </p>
+    </div>
+  </footer>
+
+</body>
+</html>

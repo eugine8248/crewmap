@@ -1,0 +1,42 @@
+[package]
+name = "crewmap"
+version = "1.0.2"
+description = "A node-based visual canvas for designing, running, and observing local-first Claude Code agent systems."
+authors = ["crewmap contributors"]
+license = ""
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "crewmap_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.1", features = [] }
+tauri-plugin-dialog = "2.0"
+# tauri-plugin-shell retained for backwards-compat / non-opener uses. The deprecated
+# `app.shell().open(...)` calls migrated to tauri-plugin-opener in v0.2.
+tauri-plugin-shell = "2.0"
+tauri-plugin-opener = "2.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+walkdir = "2"
+parking_lot = "0.12"
+sha2 = "0.10"
+thiserror = "1"
+rusqlite = { version = "0.31", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }
+# v0.2 — file watcher
+notify = "6"
+notify-debouncer-mini = "0.4"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

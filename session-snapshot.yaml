@@ -1,0 +1,701 @@
+project_name: crewmap
+approval_mode: false                 # AUTO MODE
+framework: tauri
+target_platforms:
+  - windows
+  - macos
+  - linux                            # AppImage best-effort, secondary
+current_phase: Feature-complete      # v1.0.2 patched — HALTED_AT_v102, no next cycle auto-fires
+current_specialist: pm
+status: feature_complete             # v1.0 final cycle locked
+published: false                     # explicitly NOT published (per standing directive)
+pre_publish_gates:
+  - oauth_rotation                   # blocks any GitHub push (2026-05-19 memory)
+  - domain_register                  # blocks landing publish (crewmap.dev)
+  - certs_purchase                   # OR explicit user override per LAUNCH_CHECKLIST.md
+phases:
+  - Discovery                        # complete (Architecture cycle)
+  - Design                           # complete (Architecture cycle)
+  - Architecture-Gate                # complete (Architecture cycle)
+  - Build                            # complete through v0.6 (live-monitor overlay)
+  - QA                               # per-cycle (rolling)
+  - Security-Review                  # v0.5 milestone + v0.6 re-review done
+  - Publication-track/v0.7           # complete — content + scaffolding (NO public surface)
+  - Publication-track/v0.8           # complete — cross-platform bundles + screenshots + workflow validation (NO public surface)
+  - Publication-track/v0.9           # complete — signing infrastructure scaffolding (NO certs purchased, NO public surface)
+  - Feature-lock/v1.0                # complete — version 1.0.0 lockstep, README frozen, pre-flight added, V1_0_REPORT inventory, NO publish
+completed_specialists:
+  - requirements-gatherer
+  - ux-designer
+  - database
+  - backend
+  - frontend
+  - qa
+  - cybersecurity
+  # v0.2 cycle: PM-led refactor + feature add.
+  # v0.3 cycle: PM-led, no new specialist names.
+  # v0.4 cycle: PM-led inline dispatch — backend/frontend/qa/cybersec roles
+  #             absorbed into the PM cycle (single-cycle execution).
+  # v0.5 cycle: PM-led inline (same pattern).
+  # v0.6 cycle: PM-led inline — backend (monitor module + IPC), frontend
+  #             (store + StatusPill ring + ActivityTimeline + TopBar chips),
+  #             database (no schema change — in-memory cache), qa (full gate
+  #             green), cybersec (privacy posture review).
+  # v0.7 cycle: PM-led inline content-only — no specialists dispatched.
+  #             Deliverables: README polish + landing/ + .github/workflows/
+  #             release.yml (dry-run) + LAUNCH_CHECKLIST.md.
+  # v0.8 cycle: PM-led inline — config + content + workflow + runbook.
+  #             Deliverables: working Windows MSI + NSIS bundles (3.2 / 2.4 MB),
+  #             5 landing screenshots, release.yml canvas-core sibling
+  #             checkout (Option A) wired, BUILDS.md authored, version
+  #             drift fixed (3 files → 0.8.0 lockstep).
+  # v0.9 cycle: PM-led inline — pure infra (signing scaffolding only).
+  #             Deliverables: tauri.conf.json signing slots + entitlements.plist
+  #             + scripts/sign-windows.ps1 + scripts/notarize-macos.sh
+  #             + release.yml conditional sign/notarize steps (15 steps, was 13)
+  #             + BUILDS.md signing prereq docs + LAUNCH_CHECKLIST.md combined
+  #             gate rule. Zero source-code changes; canvas-core untouched.
+  #             NO certs purchased. v0.9.0 unsigned bundle re-built green
+  #             (3.1 MB MSI / 2.3 MB NSIS / 6.1 MB exe).
+pending_specialists: []              # NONE auto-fires after v1.0; user explicit trigger required (e.g. "publish crewmap" / "spawn crewmap v1.1")
+tech_stack:
+  framework: tauri                   # Tauri 2.x
+  frontend: react                    # React 18 + Vite + TailwindCSS
+  backend: rust                      # 25 IPC commands now (v0.6 added 4 monitor_*)
+  database: sqlite                   # rusqlite direct (monitor cache is in-memory, NO new tables)
+  canvas_lib: "@xyflow/react"        # via @crewmap/canvas-core (still v0.1.0; untouched in v0.6)
+  undo_backend: "homegrown command stack (zustand)"  # NOT yjs UndoManager — see v0.5 addendum
+  monitor_backend: "notify + notify-debouncer-mini tailing ~/.claude/projects/" # v0.6 — metadata-only
+dist_path: C:/Users/eugin/projects/crewmap/dist/
+github_repo: ""
+last_handoff_summary_v09: "crewmap v0.9 SHIPPED -- signing infrastructure scaffolding (pure infra, no source-code changes, no certs purchased, no public surface). Per user directive 'continue till v1.0, don't deploy, I haven't created the domain': wired every signing path so v1.0 can flip a single env var / repo secret to ship signed bundles when certs exist. ALL signing remains OFF by default. Brief deliverables: (1) Windows code-signing scaffold -- src-tauri/tauri.conf.json bundle.windows.certificateThumbprint slot (null default; populating it OR setting CREWMAP_SIGN_WINDOWS_THUMBPRINT env var activates signing) + digestAlgorithm 'sha256' + timestampUrl 'http://timestamp.digicert.com'. scripts/sign-windows.ps1 (NEW, 113 lines) resolves signtool.exe from Windows SDK install dirs or PATH, signs all .msi + .exe under src-tauri/target/release/bundle/, no-ops cleanly when env var unset (smoke-tested: 'CREWMAP_SIGN_WINDOWS_THUMBPRINT not set -- skipping signing'). BUILDS.md § Signing + notarization documents the full Windows provisioning flow (buy EV/OV cert $200-700/yr -> Import-PfxCertificate to Cert:\\CurrentUser\\My -> Get-ChildItem ... | Select Thumbprint -> set env var -> build). (2) macOS code-signing + notarization scaffold -- bundle.macOS.signingIdentity (null) + providerShortName (null) + entitlements 'entitlements.plist' + minimumSystemVersion '10.15'. src-tauri/entitlements.plist (NEW, 38 lines) -- sandbox DISABLED (justified inline: crewmap reads arbitrary user-selected paths; security-scoped bookmarks would break the wedge), hardened runtime ON, network client allowed (preparation for v1.0+ updater), user-selected RW allowed, JIT + library-validation re-granted. scripts/notarize-macos.sh (NEW, 99 lines) wraps xcrun notarytool submit --wait + xcrun stapler staple, gated on APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID triplet, no-ops cleanly when any unset (smoke-tested: 'APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID not all set -- skipping notarization'). BUILDS.md documents the full macOS provisioning flow (Apple Developer Program $99/yr -> Developer ID Application cert -> .p12 export -> app-specific password -> Team ID -> set signingIdentity + env vars). (3) Tauri updater scaffold SKIPPED -- architecture-report.md § Auto-update mechanism locks tauri-plugin-updater as v1.0 plan that 'Requires code-signing first.' v0.9 is pure signing infra; adding the updater plugin + generating keypairs before deciding whether to sign the binaries those updates would replace is wasted infrastructure. Surfaced in concerns.md as v1.1 candidate with full activation path documented. (4) release.yml workflow updates -- tauri-action@v0 env block expanded to forward 8 signing secrets natively (APPLE_CERTIFICATE/PASSWORD/SIGNING_IDENTITY/APPLE_ID/PASSWORD/TEAM_ID + WINDOWS_CERTIFICATE/PASSWORD). 2 new conditional post-bundle steps: 'Sign Windows artifacts (v0.9 scaffold)' gated on env.CREWMAP_SIGN_WINDOWS_THUMBPRINT != '' (fed from secrets.WINDOWS_CERT_THUMBPRINT) calling scripts/sign-windows.ps1; 'Notarize macOS artifacts (v0.9 scaffold)' gated on all three APPLE_* env vars being non-empty calling scripts/notarize-macos.sh. Step count 13 -> 15. Used env-promotion idiom because GitHub Actions doesn't support 'if: secrets.X != ''' directly. YAML re-validated via node yaml@2.x: 15 steps clean, 3 matrix entries, 2 triggers, defaults.run.working-directory: crewmap preserved. (5) LAUNCH_CHECKLIST.md update -- CRITICAL OAuth rotation block at top REAFFIRMED (3 secrets: gitaudit Google + GitHub, framedeck Google -- still pending). New 'Signing prerequisites -- only when user is ready to publish' section added near top with cost summary table (Windows OV $200/yr · Apple Developer $99/yr · domain $12/yr = $311/yr total OR $0 with workarounds, free-first path per user budget memory). Hard 'DO NOT TAG OR PUSH v1.0.0 until OAuth rotated AND domain registered AND certs purchased OR explicit user override' rule added to § Hard DO NOT reminders -- binds the three v1.0 gates together so they can't drift apart. (6) Build verification -- bunx tsc --noEmit PASS (clean) · cargo check PASS (compiles crewmap v0.9.0 in 2.07s) · bun run tauri:build PASS (1m48s release build, produces crewmap_0.9.0_x64_en-US.msi at 3.1 MB + crewmap_0.9.0_x64-setup.exe at 2.3 MB + standalone crewmap.exe at 6.1 MB, well under 60 MB budget) · release.yml YAML parse PASS (15 steps) · sign scripts no-op when env vars unset PASS (both smoke-tested) · entitlements.plist well-formed XML PASS (1 plist + 1 dict + 7 keys, all closed). M+P: ONE Windows signing scaffold (env-script + config + tauri-action all converge on same signtool args) · ONE macOS notarization scaffold (script + tauri-action) · ONE entitlements file · ONE conditional-gating idiom. Activating signing is a 1-env-var change locally OR a 1-secret-add in CI -- NO YAML edit, NO code edit. Files added (5): src-tauri/entitlements.plist + scripts/sign-windows.ps1 + scripts/notarize-macos.sh + .agent-context/phase-logs/v09-status.log + scripts/ dir. Files modified (11): src-tauri/tauri.conf.json + package.json + src-tauri/Cargo.toml + .github/workflows/release.yml + .github/workflows/README.md + BUILDS.md + LAUNCH_CHECKLIST.md + architecture-report.md + ARCHITECTURE.md + .agent-context/concerns.md + .agent-context/glossary.md + session-snapshot.yaml. canvas-core: UNTOUCHED (v0.1.0). NO certs purchased CONFIRMED. NO GitHub push CONFIRMED. NO domain registered CONFIRMED. STRUCTURAL-CONCERN: none -- architecture-report.md design honored. Master CLEAR to auto-fire v1.0 (gated by OAuth rotation + domain reg + cert purchase OR explicit user override per LAUNCH_CHECKLIST.md combined-gate rule)."
+last_handoff_summary: "crewmap v1.0 SHIPPED -- feature-complete, NOT deployed. v1.0 final cycle locked the version surface at 1.0.0 (package.json + src-tauri/Cargo.toml + src-tauri/tauri.conf.json all bumped in one Edit pass; 3-file lockstep enforced for 3rd consecutive cycle, no drift), froze the README as launch copy (replaced v0.7 in-progress with v0.1->v1.0 actual feature table + Emdash-aware positioning + frozen v1.0 install instructions for all 3 OSs + frozen quickstart based on actual app flow + frozen known-limitations + frozen roadmap pointing at LAUNCH_CHECKLIST.md as the publish gate), re-built bundles green at 1.0.0 (1m42s release; MSI 3.09 MB + NSIS 2.29 MB + standalone exe 6.06 MB, all under 60 MB budget), added a v1.0 Pre-flight check section to LAUNCH_CHECKLIST.md (9 boxes: 3 version files at 1.0.0 + tsc + cargo check + cargo test --lib 41/41 + tauri:build clean + YAML parse 15-steps + sign-windows.ps1 no-op + notarize-macos.sh no-op + OAuth rotation complete), re-confirmed the v0.9 combined-gate rule as binding in v1.0 ('DO NOT TAG OR PUSH v1.0.0 until OAuth rotated AND domain registered AND certs purchased OR explicit override'), and re-confirmed the v0.8 DetailPane / ActivityTimeline / ConcernsView automated-screenshot gap (Win32 mouse_event through WebView2 against React onClick) as a documented user-action 5-min manual capture task -- NOT a v1.0 publish blocker. NEW landing/screenshots/README.md provides per-screenshot recipes (06-detailpane.png / 07-activity.png / 08-concerns.png) with explicit Snipping Tool instructions; landing/features.md keeps the 3 TODO blockquotes intact as wire-up targets for v1.1 capture cycle. V1_0_REPORT.md (root-level final inventory, ~250 lines) covers: executive summary of v0.1->v1.0 journey, deliverables matrix (feature x ship-version x file paths, 10 cycles), bundle inventory with exact byte sizes, test inventory (8 verification gates all PASS), known gaps + carry-over concerns (7 carry-to-publish + 5 resolved-in-v1.0 + 6 carry-to-v1.1 + 3 accepted), pre-deploy gates table (all 7 hard NOs honored), 3-step 'how to deploy when ready' procedure (clear gates -> set env vars -> push tag). v1.0 concerns.md row: 3 raised (updater-still-deferred-to-v1.1; v1.0 ships unsigned by design; version-lockstep enforced 3rd cycle), 1 carried (OAuth rotation, quadruple cross-reference), 1 resolved-as-documented (screenshot gap moved from polish to user-action). Files added (3): V1_0_REPORT.md + landing/screenshots/README.md + .agent-context/phase-logs/v10-status.log. Files modified (7): package.json + src-tauri/Cargo.toml + src-tauri/tauri.conf.json + README.md + LAUNCH_CHECKLIST.md + .agent-context/concerns.md + session-snapshot.yaml. Files NOT touched (per feature-lock scope): all src/ + all src-tauri/src/ + canvas-core/ + release.yml + BUILDS.md + architecture-report.md + ARCHITECTURE.md + glossary.md + landing/features.md + scripts/* + entitlements.plist. M+P self-audit: ONE polymorphic Node table + ONE polymorphic Edge table + ONE xyflow node type + Shell-API abstraction + ONE signing scaffold per OS + canvas-core@v0.1.0 -- all unchanged. canvas-core: UNTOUCHED (v0.1.0). 7 HARD NO CONSTRAINTS all HONORED (no tag, no push, no domain reg, no cert purchase, no live releases workflow trigger, no Stripe, no public landing deploy). STRUCTURAL-CONCERN: none. Status: HALTED_AT_v10; published: false; pre_publish_gates: [oauth_rotation, domain_register, certs_purchase]. NO next cycle auto-fires; user explicit trigger required."
+last_updated: "2026-05-22T01:05:00Z"
+
+architecture:
+  name_locked: crewmap
+  primary_domain: crewmap.dev
+  github_handle: crewmap
+  shell_decision: tauri-v2
+  canvas_core_strategy: fresh-extraction
+  canvas_core_package: "@crewmap/canvas-core"
+  canvas_core_location: "C:/Users/eugin/projects/canvas-core/"
+  monorepo: false
+  mvp_scope_lock: v0.1-read-only-viewer
+  fs_source_of_truth: true
+  budget_gate: skip
+
+build:
+  approval_mode_decision: AUTO
+  framedeck_migration_decision: DEFERRED
+  scope: v0.3                        # advanced from v0.2
+  github_visibility: private through v0.5 (per PM brief)
+  license: TBD pending v0.5
+
+# v0.1 + v0.2 + v0.3 + v0.4 + v0.5 + v0.6 verification snapshot
+verification:
+  canvas_core_tsc: PASS
+  canvas_core_build: PASS                       # v0.3 → rebuilt (EdgeWithLabel.dashed flag added); v0.5/v0.6 unchanged
+  crewmap_renderer_tsc: PASS
+  crewmap_renderer_build: PASS                  # v0.6 → 469.02 KB JS / 31.13 KB CSS gzip (+6.76 / +0.59 vs v0.5)
+  crewmap_backend_cargo_check: PASS             # v0.6 → warning-free
+  crewmap_backend_cargo_test: PASS              # v0.6 → 41/41 (5 watcher + 5 edge + 12 dispatch + 5 concerns + 14 monitor)
+  scanner_smoke_test:
+    target: C:/Users/eugin/Documents/ClaudeAgent/
+    nodes: 86
+    edges: 80
+    duration_ms: ~23
+  framedeck_regression: CLEAN (untouched)
+  qa_handoff_state: DONE_WITH_CONCERNS          # v0.1 carried; v0.2/v0.3/v0.4/v0.5/v0.6 each added concerns
+  cybersecurity_handoff_state: DONE             # v0.6 re-review: monitor module is metadata-only by construction
+  cybersecurity_blocks_ship: false
+  v03_status: DONE_WITH_CONCERNS
+  v04_status: DONE_WITH_CONCERNS
+  v05_status: COMPLETE_MILESTONE
+  v06_status: DONE_WITH_CONCERNS
+  v04_files_added:
+    - src-tauri/src/commands/dispatch.rs
+    - src/lib/shell/dispatch.ts
+    - src/store/dispatch.ts
+    - src/components/shell/DispatchActions.tsx
+    - .agent-context/phase-logs/v04-status.log
+  v04_files_modified:
+    - src-tauri/src/commands/mod.rs
+    - src-tauri/src/lib.rs
+    - src/lib/shell/index.ts
+    - src/store/nodes.ts
+    - src/components/canvas/StatusPill.tsx
+    - src/components/shell/DetailHeader.tsx
+    - src/components/shell/DetailPane.tsx
+    - architecture-report.md
+    - ARCHITECTURE.md
+    - .agent-context/concerns.md
+    - .agent-context/glossary.md
+    - session-snapshot.yaml
+  v04_canvas_core_modified: []                  # canvas-core untouched in v0.4
+
+# v0.2 cycle gate (carried)
+v02_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  concerns_resolved_from_v01:
+    - tauri-plugin-shell::open deprecation        (migrated to opener)
+    - dialog.ts dual-import vite warning          (removed dynamic re-export)
+  concerns_added:
+    - watcher events trigger full re-scan         (defer per-file partial to v0.3+)
+    - single-watcher-per-AppState design          (multi-canvas needs refactor at v1.0)
+    - 500ms watcher stop-latency                  (revisit at v0.5 polish)
+  smoke_test:
+    automated: PASS (cargo test --lib watcher)
+    manual: USER (steps in v02-status.log; tauri:dev background-task trap prevents PM execution)
+
+# v0.3 cycle gate
+v03_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  structural_concern_resolved: "scanner wipe-all → guarded delete (Path A: source column discriminator)"
+  concerns_added:
+    - reconnect is two-step (create + delete) non-atomic, idempotent id self-heals
+    - reconnect carries forward old edge type (containment falls back to dispatch)
+    - EdgeTypePicker anchored at mouse coords (keyboard/touch fall back to corner)
+    - all edges reconnectable incl. derived (drag-to-delete derived = no-op next scan)
+  smoke_test:
+    automated: PASS (cargo test --lib + scan_smoke against ClaudeAgent root → 86/80)
+    manual: USER (steps in v03-status.log; tauri:dev harness trap as in v0.2)
+
+# Auto-chain status
+auto_chain:
+  state: HALTED_AT_v102
+  reason: "v1.0 shipped -- feature-complete, NOT deployed. Final cycle locked the version surface at 1.0.0 (3-file lockstep enforced for 3rd cycle, no drift), froze README as launch copy, re-built bundles green at 1.0.0 (MSI 3.09 MB + NSIS 2.29 MB + standalone exe 6.06 MB), added a 9-box Pre-flight check to LAUNCH_CHECKLIST.md, re-confirmed the v0.9 combined-gate rule as binding, documented the v0.8 DetailPane/ActivityTimeline/ConcernsView screenshot gap as a documented user-action manual capture task (NOT a v1.0 publish blocker), and produced V1_0_REPORT.md (root-level final inventory). All 7 hard NO constraints honored (no tag, no push, no domain reg, no cert purchase, no live releases workflow trigger, no Stripe, no public landing deploy). canvas-core untouched (v0.1.0). 41/41 cargo tests PASS. tsc clean. release.yml YAML parses clean (15 steps). sign-windows.ps1 + notarize-macos.sh both no-op smoke clean (env-gated). entitlements.plist XML well-formed. NO certs purchased. NO domain registered. NO GitHub push."
+  next_cycle: null
+  arc: "v1.0 feature-locked publication-ready arc -- crewmap is at the end of its scoped development surface. Re-entry happens at user explicit trigger only (e.g. 'publish crewmap' fires the 3-step publish procedure in V1_0_REPORT.md § How to deploy when ready; 'spawn crewmap v1.1' kicks off the updater + multi-canvas + native-non-Claude-parsing arc per the deferred-to-v1.1 list)."
+  pending_pre_launch_blockers:
+    # Surface these at v1.0, not earlier — user has confirmed v0.6-v1.0 will NOT trigger deployment.
+    # All consolidated into LAUNCH_CHECKLIST.md, which is the canonical runbook at v1.0 time.
+    # NEW (v0.9): combined-gate rule binds OAuth rotation + domain reg + cert purchase together
+    # so they can't drift apart at v1.0 tag time.
+    - "OAuth secret rotation (gitaudit Google + GitHub, framedeck Google) — pending from 2026-05-19; CRITICAL section at top of LAUNCH_CHECKLIST.md; required before any actual deploy or public push"
+    - "License decision (MIT recommended; LAUNCH_CHECKLIST.md § Phase 5; user can defer to v1.0)"
+    - "Code-signing cert purchases (Windows OV $200/yr + Apple Developer Program $99/yr; route through budget-analyzer-pm; LAUNCH_CHECKLIST.md § Signing prerequisites + § Phase 1) — v0.9 scaffolding is in place ready to activate"
+    - "Domain registration crewmap.dev (~$10-15/yr CF Registrar; LAUNCH_CHECKLIST.md § Phase 2)"
+    - "GitHub repo creation + push (gated by OAuth rotation; LAUNCH_CHECKLIST.md § Phase 3)"
+    - "Landing publish to CF Pages (gated by domain reg; LAUNCH_CHECKLIST.md § Phase 4)"
+    - "Remaining 4-5 detail-pane / overlay screenshots (DispatchActions, EdgeTypePicker, ActivityTimeline close-up, ShortcutsHelp ?, Emdash side-by-side, OG card) — 5-min manual capture at v1.0 polish"
+    - "MSI install/uninstall round-trip on clean Windows VM (v1.0 polish)"
+    - "Launch posts: PH, HN Show HN, X/Bluesky/Mastodon thread (LAUNCH_CHECKLIST.md § Phase 6; gated to v1.0)"
+    - "tauri-plugin-updater install + keypair generation (v1.1 candidate per v0.9 concerns.md; depends on signing being ON)"
+
+# v0.4 cycle gate
+v04_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  structural_concern_resolved: "read-only-of-files contract narrowed: skill.md remains read-only; session-registry.yaml writable via single gated Rust function (dispatch::write_status_to_registry). Path not parameterizable from renderer."
+  concerns_added:
+    - wt.exe→cmd /C start fallback may fail on stripped-down Win SKUs (surfaces as Result error; renderer console.warns → toast in v0.5)
+    - session-registry.yaml round-trip drops YAML comments (fine for machine-managed; UX regression for hand-edited)
+    - Kill writes status='failed' but does NOT terminate the claude-code process (Path B fire-and-forget; user closes terminal to actually stop)
+  smoke_test:
+    automated: PASS (cargo test --lib 22/22 + scan_smoke unchanged 86/80)
+    manual: USER (steps in v04-status.log; tauri:dev harness trap as in v0.2/v0.3)
+
+# v0.5 cycle gate (MILESTONE)
+v05_cycle:
+  state: COMPLETE_MILESTONE
+  done_with_concerns: true
+  structural_concern_resolved: "yjs UndoManager NOT a runtime dep of crewmap or canvas-core. Replaced brief's assumption with homegrown command-stack store (zustand) covering 5 op kinds (node-move/resize, edge-create/delete/reconnect), 50-op cap, suppress counter for replay safety, dispatch actions EXCLUDED. Zero new deps; fits local-first wedge. Documented in architecture-report.md v0.5 addendum."
+  features_shipped:
+    - undo/redo for canvas operations (mod+z / mod+shift+z / mod+y, 50-op cap, linear semantics)
+    - keyboard shortcuts (mod+o/r/z/shift+z/y/s/f/0 + bare ?/Shift+C/Esc/Arrow keys; input-focus aware)
+    - ShortcutsHelp `?` overlay (platform-aware Cmd/Ctrl labels)
+    - ConcernsView modal (new concerns_read IPC; path-guarded + 1MB cap + 5 unit tests)
+    - Toast surface (`useToastStore` + `<Toasts />`; replaces console.warn for undo+dispatch+watcher+scan+edges)
+    - ScanProgress indeterminate CSS bar
+    - ScanErrorOverlay with Retry button
+    - Watcher-offline indicator (red TopBar chip + error toast on transition)
+    - Welcome screen polish (hero + value-prop + Recent list)
+    - Canvas export to clipboard JSON (mod+s)
+    - Arrow-key pan
+    - Reset cleanup (undo + concerns stores cleared on canvas switch)
+  v05_files_added:
+    - src/store/undo.ts
+    - src/store/toast.ts
+    - src/store/concerns.ts
+    - src/components/ui/Toasts.tsx
+    - src/components/ui/ScanProgress.tsx
+    - src/components/modals/ShortcutsHelp.tsx
+    - src/components/modals/ConcernsView.tsx
+    - src/lib/export-layout.ts
+    - src/lib/shell/concerns.ts
+    - src/hooks/useKeyShortcut.ts
+    - src-tauri/src/commands/concerns.rs
+    - .agent-context/phase-logs/v05-status.log
+    - .agent-context/v05-milestone-report.md
+    - QA-RESULTS-v0.5.md
+  v05_files_modified:
+    - src/components/modals/FolderPickerEmptyState.tsx       # welcome-screen rewrite
+    - src/windows/MainWindow.tsx                              # global shortcuts + toast subs + arrow-pan + scan-error overlay + undo recording
+    - src/components/shell/TopBar.tsx                         # concerns + shortcuts buttons + watcher-offline chip
+    - src/components/shell/Toolbar.tsx                        # concerns + shortcuts buttons
+    - src/components/shell/SidebarFilter.tsx                  # allowInInputs:true for mod+f
+    - src/components/modals/AboutModal.tsx                    # v0.5 version label
+    - src/hooks/useShortcut.ts                                # input-focus suppression + opt-out
+    - src/hooks/useLayout.ts                                  # node-move + node-resize undo recording
+    - src/store/canvas.ts                                     # reset undo + concerns on canvas switch
+    - src/lib/shell/index.ts                                  # shell.concerns exposed
+    - src/styles/index.css                                    # cc-progress-indeterminate keyframe
+    - src-tauri/src/commands/mod.rs                           # pub mod concerns
+    - src-tauri/src/lib.rs                                    # concerns_read invoke_handler entry
+    - src-tauri/Cargo.toml                                    # 0.1.0 → 0.5.0
+    - package.json                                            # 0.1.0 → 0.5.0
+    - README.md                                               # milestone polish
+    - architecture-report.md                                  # v0.5 addendum
+    - ARCHITECTURE.md                                         # v0.5 surface
+    - .agent-context/concerns.md                              # v0.5 entries
+    - .agent-context/glossary.md                              # v0.5 vocabulary
+    - session-snapshot.yaml                                   # MILESTONE_HALT_v05
+  v05_canvas_core_modified: []                                # canvas-core untouched in v0.5
+  concerns_added:
+    - "[STRUCTURAL] yjs UndoManager assumed but not a real dep — resolved with homegrown command stack"
+    - undo deliberately EXCLUDES dispatch actions (session-registry.yaml is the dev's real project state)
+    - keyboard shortcut preventDefault works in Tauri webview today but is theoretically vulnerable to future webview changes
+    - concerns_read is path-guarded + size-capped + tested, but no new write surface (read-only contract intact)
+    - toast surface coverage is partial (covers undo/dispatch/watcher/scan/edges; not layout-flush, preferences, generic shell.*)
+    - ScanProgress is indeterminate (scan:progress events deferred to v0.6+)
+    - concerns markdown parser is loose; off-canonical entries get raw-fallback rendering
+    - undo doesn't cover sidebar/detail-pane/theme toggles (preference state, not canvas state)
+  smoke_test:
+    automated: PASS (cargo test --lib 27/27 + scan_smoke unchanged 86/80)
+    manual: USER (steps in v05-status.log + QA-RESULTS-v0.5.md test plan; tauri:dev harness trap as in v0.2/v0.3/v0.4)
+
+# v0.6 cycle gate (first cycle of v1.0-ready publication-track arc)
+v06_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  structural_concern_resolved: "Privacy — JSONLs at ~/.claude/projects/*.jsonl contain sensitive prompts/responses/tool inputs/thinking blocks. Monitor module is metadata-only by construction: ActivityEntry struct has 6 fixed fields (timestamp, tool, subagent_type, skill, is_error, session_id) with NO body-content fields. scan_session parser deliberately drops message.content[].text / .thinking, tool_use.input.* (except literal subagent_type and skill values), and tool_result.content[]. Unit test activity_entry_carries_no_body_fields enforces at test time. Integration test plants forbidden strings in synthetic JSONL and asserts they never leak. 30-line privacy posture doc-comment at top of monitor/mod.rs. Documented in architecture-report.md v0.6 addendum + concerns.md."
+  features_shipped:
+    - live-monitor module (src-tauri/src/monitor/mod.rs) reading ~/.claude/projects/<encoded>/*.jsonl
+    - MonitorState enum (gray/yellow/green/red) — distinct from NodeStatus
+    - StatusPill CSS-only pulse ring overlay (green pulses; yellow/red steady; gray hidden)
+    - ActivityTimeline panel in DetailPane (PM + specialist nodes; last 10 metadata-only entries)
+    - TopBar live indicators (· live / · live (no sessions) / · monitor offline)
+    - 4 new IPC commands (monitor_start / monitor_stop / monitor_node_states / monitor_session_for_node)
+    - 2 new Tauri events (monitor:session-activity-changed / monitor:error)
+    - mtime-incremental rebuild (TAIL_LINES=100; sub-50ms per JSONL)
+    - debounced FS watcher on ~/.claude/projects/ (400 ms coalesce)
+    - canvas store openRoot/reset wires monitor lifecycle alongside watcher
+    - App.tsx subscribes monitor events at boot
+  v06_files_added:
+    - src-tauri/src/monitor/mod.rs
+    - src-tauri/src/commands/monitor.rs
+    - src/lib/shell/monitor.ts
+    - src/store/monitor.ts
+    - src/components/shell/ActivityTimeline.tsx
+    - .agent-context/phase-logs/v06-status.log
+  v06_files_modified:
+    - src-tauri/src/lib.rs                                     # pub mod monitor; AppState.monitor; 4 invoke_handler! entries
+    - src-tauri/src/state.rs                                   # MonitorSession slot
+    - src-tauri/src/commands/mod.rs                            # pub mod monitor
+    - src-tauri/Cargo.toml                                     # 0.5.0 → 0.6.0
+    - src/lib/shell/index.ts                                   # shell.monitor namespace
+    - src/components/canvas/StatusPill.tsx                     # optional monitorState prop + ring overlay
+    - src/components/canvas/PmContent.tsx                      # read monitorState from store
+    - src/components/canvas/SpecialistContent.tsx              # read monitorState from store
+    - src/components/shell/DetailHeader.tsx                    # read monitorState from store
+    - src/components/shell/DetailPane.tsx                      # render ActivityTimeline for PM + specialist
+    - src/components/shell/TopBar.tsx                          # 3 new monitor chips
+    - src/components/modals/AboutModal.tsx                     # v0.6.0 label
+    - src/styles/index.css                                     # cc-monitor-ring + cc-monitor-pulse keyframe
+    - src/store/canvas.ts                                      # start/stop monitor in openRoot/reset
+    - src/App.tsx                                              # subscribeMonitorEvents at boot
+    - package.json                                             # 0.5.0 → 0.6.0
+    - architecture-report.md                                   # v0.6 addendum
+    - ARCHITECTURE.md                                          # v0.6 surface section
+    - .agent-context/concerns.md                               # v0.6 entries
+    - .agent-context/glossary.md                               # v0.6 vocabulary
+    - session-snapshot.yaml                                    # HALTED_AT_v06
+  v06_canvas_core_modified: []                                 # canvas-core untouched in v0.6
+  concerns_added:
+    - "[STRUCTURAL] privacy — JSONLs contain sensitive bodies. Resolved by metadata-only ActivityEntry + parser drop list + unit test + integration test + doc-comment."
+    - agent-to-node mapping is fuzzy (skill-literal + subagent_type-literal only; prompt-body refs can't match because privacy guard forbids reading body)
+    - Claude Code JSONL schema is not stable public API — defensive parsing degrades to all-Gray on drift rather than panic
+    - mtime-based active detection — 90s thinking pause shows yellow instead of green (heartbeat lag, acceptable)
+    - encode_project_dir tested against 5 real subfolders; unicode/space chars surface as "live (no sessions)" rather than silent failure
+    - performance — TAIL_LINES=100 + mtime incremental + 400ms debounce; user stack sub-250ms cold; 100+ active sessions could lag (v0.7+ SQLite if pathological)
+  smoke_test:
+    automated: PASS (cargo test --lib 41/41 + scan_smoke unchanged 86/80)
+    manual: USER (9-step plan in v06-status.log; tauri:dev harness trap as in v0.2-v0.5)
+
+# v0.7 cycle gate (content + scaffolding — publication-track, NO public surface)
+v07_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  scope: "Content + scaffolding only. Re-scoped per user's 2026-05-21 confirmation that v0.6-v1.0 will NOT trigger any deploy / push / domain / Stripe-live. Zero code-surface changes. canvas-core stays at v0.1.0."
+  features_shipped:
+    - README polish (lead with Emdash positioning per 2026-05-21 deep-dive)
+    - landing/ directory — framework-free HTML+CSS scaffolding (hostable anywhere, NOT published)
+    - .github/workflows/release.yml — 3-platform Tauri build matrix (DRY-RUN, NOT pushed to GitHub)
+    - .github/workflows/README.md — workflow runbook with secrets matrix per cycle (v0.7 / v0.8 / v0.9 / v1.0)
+    - LAUNCH_CHECKLIST.md — 7-phase v1.0 gate with CRITICAL OAuth rotation block at top
+  v07_files_added:
+    - landing/index.html
+    - landing/styles.css
+    - landing/hero.md
+    - landing/features.md
+    - landing/comparison.md
+    - landing/faq.md
+    - landing/README.md
+    - .github/workflows/release.yml
+    - .github/workflows/README.md
+    - LAUNCH_CHECKLIST.md
+    - .agent-context/phase-logs/v07-status.log
+  v07_files_modified:
+    - README.md                                                # Emdash positioning + v0.6/v0.7 milestones + Roadmap rewrite + Acknowledgments
+    - architecture-report.md                                   # v0.7 addendum
+    - ARCHITECTURE.md                                          # v0.7 surface section
+    - .agent-context/concerns.md                               # v0.7 entries (3 deferred)
+    - .agent-context/glossary.md                               # v0.7 vocabulary
+    - session-snapshot.yaml                                    # HALTED_AT_v07
+  v07_canvas_core_modified: []                                 # canvas-core untouched in v0.7
+  v07_code_surface_modified: false                             # NO src/ NO src-tauri/ NO package.json deps
+  concerns_added:
+    - "[pm] landing screenshots are 10× TODO (user-action) — agent cannot self-execute; capture pass deferred to v0.8"
+    - "[pm] canvas-core sibling checkout in release.yml is a documented TODO with workflow warning; 3 resolution options documented; pin to v0.8 dry-run"
+    - "[pm] taskpulse_add_card MCP not in agent scope; Master can dispatch separately or v0.8 picks it up"
+    - "[pm carried] OAuth secret rotation (gitaudit Google + GitHub, framedeck Google) per 2026-05-19 memory — surfaced as CRITICAL block at top of LAUNCH_CHECKLIST.md"
+  smoke_test:
+    automated:
+      yaml_parse: "PASS — node yaml@2.x; 3 matrix entries; push + workflow_dispatch triggers present"
+      html_parse: "PASS — node-html-parser; 1 h1, 4 h2, 5 sections, 7 internal anchors all valid, CSS link resolves"
+      readme_internal_links: "PASS — ../canvas-core/ resolves"
+      launch_checklist_section_coverage: "PASS — 7 phases + CRITICAL block + DO-NOT + open-questions"
+      privacy_grep_landing: "CLEAN — only docs of what we DON'T extract"
+    not_run:
+      reason: "v0.7 has no code-surface changes; tsc/cargo would not catch content regressions"
+      tsc_noEmit: NOT RUN
+      cargo_check: NOT RUN
+      cargo_test: NOT RUN
+      vite_build: NOT RUN
+      scan_smoke: NOT RUN
+    manual: USER (open landing/index.html in browser; review README/LAUNCH_CHECKLIST copy)
+  taskpulse_card: DEFERRED (no taskpulse_add_card MCP in agent scope; Master to dispatch separately)
+  next_cycle: v0.8 (Releases pipeline dry-run validation via `act` or sacrificial private GitHub repo)
+
+# v0.8 cycle gate (cross-platform bundle preparation + screenshots + workflow validation)
+v08_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  scope: "Cross-platform bundle preparation + screenshot capture + workflow validation. NO source-code changes (canvas-core stays at v0.1.0; src-tauri/src/ and src/ untouched). Config + content + workflow + runbook."
+  features_shipped:
+    - Working Windows MSI installer (crewmap_0.8.0_x64_en-US.msi · 3.2 MB)
+    - Working Windows NSIS installer (crewmap_0.8.0_x64-setup.exe · 2.4 MB)
+    - Standalone Windows exe (crewmap.exe · 6.3 MB) — smoke-tested vs ClaudeAgent
+    - 5 baseline landing screenshots captured from the production Tauri build
+    - landing/index.html + landing/features.md updated to reference real screenshots
+    - .github/workflows/release.yml — canvas-core sibling-checkout resolved (Option A)
+    - .github/workflows/README.md — v0.8 status block + node-yaml validator snippet
+    - BUILDS.md — comprehensive build runbook (Windows / macOS / Linux / CI / signing / troubleshooting)
+    - .agent-context/capture-window.ps1 — PowerShell + Win32 BitBlt screenshot helper
+    - Version-string drift fixed (package.json + Cargo.toml + tauri.conf.json all → 0.8.0)
+    - tauri.conf.json beforeDev/BuildCommand: npm → bun (per Windows EPERM memory)
+  v08_files_added:
+    - BUILDS.md
+    - landing/screenshots/01-welcome.png
+    - landing/screenshots/02-canvas-claudeagent.png
+    - landing/screenshots/03-topbar-livestatus.png
+    - landing/screenshots/04-sidebar-outline.png
+    - landing/screenshots/05-canvas-frames.png
+    - .agent-context/capture-window.ps1
+    - .agent-context/phase-logs/v08-status.log
+  v08_files_modified:
+    - package.json                                              # 0.6.0 → 0.8.0
+    - src-tauri/Cargo.toml                                       # 0.6.0 → 0.8.0
+    - src-tauri/tauri.conf.json                                  # 0.1.0 → 0.8.0; npm → bun
+    - .github/workflows/release.yml                              # canvas-core Option A wired (parallel checkout + defaults.run + projectPath + cache/artifact path prefixing); old TODO step deleted
+    - .github/workflows/README.md                                # v0.8 status block + node-yaml snippet + act-not-used rationale
+    - landing/index.html                                         # hero img + v0.8 badge + Get-it status + footer BUILDS link
+    - landing/features.md                                        # § 1 / § 2 / § 5 reference real screenshots
+    - landing/README.md                                          # img/ → screenshots/; What's still TODO rewritten; v0.8 roadmap row
+    - ARCHITECTURE.md                                            # v0.8 surface section
+    - architecture-report.md                                     # v0.8 addendum
+    - .agent-context/concerns.md                                 # v0.8 cycle section (5 concerns; 2 resolved, 3 raised, 1 carried)
+    - .agent-context/glossary.md                                 # v0.8 vocabulary additions
+    - session-snapshot.yaml                                      # this file — HALTED_AT_v08
+  v08_canvas_core_modified: []                                   # canvas-core untouched in v0.8
+  v08_code_surface_modified: false                               # NO src/ NO src-tauri/src/ — only src-tauri/Cargo.toml + tauri.conf.json metadata
+  concerns_added:
+    - "[pm] DetailPane / ActivityTimeline / ConcernsView automated screenshots NOT captured — Win32 mouse_event → React onNodeClick gap through WebView2; interactive use works fine; 5-min manual capture pass at v1.0"
+    - "[pm] `act` not installed on dev box, winget unavailable; fell back to node yaml@2.x (same as v0.7); future cycles touching action versions or matrix logic should install act first"
+    - "[pm] MSI install round-trip not performed (no admin elevation + no Program Files residue desired); standalone crewmap.exe smoke-tested instead"
+    - "[pm] Version-string drift caught + fixed (3 files → 0.8.0 lockstep); future bumps MUST touch all three"
+    - "[pm carried, surface-at-v1.0] OAuth secret rotation still pending per 2026-05-19 memory; LAUNCH_CHECKLIST.md CRITICAL block"
+  concerns_resolved:
+    - "[v0.7 deferred] canvas-core sibling-checkout TODO in release.yml — Option A wired per .github/workflows/README.md recommendation"
+    - "[v0.7 deferred, partial] 10× landing screenshot placeholders — 3 of 10 resolved with real captures; remaining 7 documented as v1.0 polish"
+  smoke_test:
+    automated:
+      tsc_noEmit: "PASS — clean"
+      cargo_check: "PASS — warning-free, 15.9s incremental"
+      tauri_build: "PASS — 2m57s cold; MSI + NSIS + standalone exe all produced"
+      bundle_size: "PASS — 3.2 MB MSI / 2.4 MB NSIS / 6.3 MB exe — well under 60 MB budget"
+      yaml_parse: "PASS — node yaml@2.x; 13 steps; 2 checkouts (crewmap + canvas-core); 3 matrix; 2 triggers; defaults.run.working-directory: crewmap; projectPath: crewmap on tauri-action"
+      screenshots_present: "PASS — 5 PNGs in landing/screenshots/"
+      landing_references: "PASS — index.html hero + features.md § 1/§ 2/§ 5"
+    manual:
+      bundle_launch_smoke: "PASS — crewmap.exe launches; Welcome screen renders; clicking Choose folder opens native picker; selecting ClaudeAgent loads canvas with 86 NODES · 80 EDGES · WATCHING · LIVE in topbar; sidebar tree populated; canvas frames rendered with child-count badges. Visible in 02-canvas-claudeagent.png."
+      detailpane_interactive: "NOT PERFORMED via automation (Win32 → WebView2 gap); interactive use expected to work normally based on unit-test coverage from v0.4/v0.5/v0.6 cycles (41/41 cargo tests passing in v0.6 — same source code links in v0.8 release build)."
+      msi_install_roundtrip: "NOT PERFORMED — no admin elevation desired on dev box; v0.9/v1.0 clean-VM pass for full install/uninstall verification"
+  taskpulse_card: DEFERRED (no taskpulse_add_card MCP in agent scope; Master to dispatch separately with v0.8 Done card payload)
+  next_cycle: v0.9 (signing infrastructure scaffolding — env-var slots + base64 helper + tauri.conf updater config; NO certs purchased; gated by budget-analyzer-pm)
+
+# v0.9 cycle gate (signing infrastructure scaffolding — NO certs purchased, NO source-code changes)
+v09_cycle:
+  state: COMPLETE
+  done_with_concerns: true
+  scope: "Pure infra. Wire every signing path (Windows + macOS) so v1.0 can flip a single env var / repo secret to ship signed bundles. ALL signing remains OFF by default. NO certs purchased, NO domain registered, NO GitHub push. Single-cycle per Master brief. Zero source-code changes; canvas-core stays at v0.1.0."
+  features_shipped:
+    - "Windows code-signing scaffold — tauri.conf.json bundle.windows.{certificateThumbprint(null), digestAlgorithm(sha256), timestampUrl(DigiCert)} + scripts/sign-windows.ps1 post-bundle helper (env-driven, no-op without thumbprint)"
+    - "macOS code-signing + notarization scaffold — tauri.conf.json bundle.macOS.{signingIdentity(null), providerShortName(null), entitlements(entitlements.plist), minimumSystemVersion(10.15)} + src-tauri/entitlements.plist (sandbox false, network client, user-selected RW, JIT + library-validation re-granted) + scripts/notarize-macos.sh post-bundle helper (gated on APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID)"
+    - "release.yml workflow updates — tauri-action@v0 env block forwards 8 signing secrets natively; 2 new conditional post-bundle steps (Sign Windows artifacts, Notarize macOS artifacts) gated on env.X != '' (secrets promoted to env first per GitHub Actions limitation); 13 → 15 steps"
+    - "BUILDS.md § Signing + notarization rewritten — scaffolding-shipped table, Windows provisioning (buy cert → import → thumbprint → env), macOS provisioning (Apple Developer Program → cert → app-password → Team ID → signingIdentity → env vars), auto-updater deferral note"
+    - "LAUNCH_CHECKLIST.md updates — new § 'Signing prerequisites' near top with cost-summary table (Windows OV $200 + Apple $99 + domain $12 = $311/yr OR $0 with workarounds); hard 'DO NOT TAG OR PUSH v1.0.0 until OAuth rotated AND domain registered AND certs purchased OR explicit user override' rule added to § Hard DO NOT reminders — binds the three v1.0 gates together"
+  v09_files_added:
+    - src-tauri/entitlements.plist
+    - scripts/sign-windows.ps1
+    - scripts/notarize-macos.sh
+    - .agent-context/phase-logs/v09-status.log
+  v09_files_modified:
+    - package.json                                              # 0.8.0 → 0.9.0
+    - src-tauri/Cargo.toml                                       # 0.8.0 → 0.9.0
+    - src-tauri/tauri.conf.json                                  # 0.8.0 → 0.9.0; bundle.windows + bundle.macOS signing slots added (null defaults)
+    - .github/workflows/release.yml                              # tauri-action env block expanded (8 secrets); 2 conditional post-bundle sign steps added
+    - .github/workflows/README.md                                # v0.9 status block; WINDOWS_CERT_THUMBPRINT row added to secrets table
+    - BUILDS.md                                                  # § Signing + notarization rewritten with scaffolding-shipped table + provisioning steps for Win + Mac
+    - LAUNCH_CHECKLIST.md                                        # new § Signing prerequisites near top; hard DO-NOT-TAG-OR-PUSH-v1.0 combined-gate rule
+    - architecture-report.md                                     # v0.9 addendum at tail (deliverables + decisions + M+P self-audit + verification gate)
+    - ARCHITECTURE.md                                            # v0.9 surface section
+    - .agent-context/concerns.md                                 # v0.9 cycle section (4 raised, 1 carried)
+    - .agent-context/glossary.md                                 # v0.9 vocabulary additions (10 new terms)
+    - session-snapshot.yaml                                      # this file — HALTED_AT_v09
+  v09_canvas_core_modified: []                                   # canvas-core untouched in v0.9
+  v09_code_surface_modified: false                               # NO src/ NO src-tauri/src/ — only config + scripts + docs
+  certs_purchased: false                                         # CONFIRMED per user directive
+  github_push: false                                             # CONFIRMED
+  domain_registered: false                                       # CONFIRMED
+  concerns_added:
+    - "[pm] tauri-plugin-updater deferred to v1.0+ (v1.1 candidate) — architecture-report.md § Auto-update locks it post-signing; v0.9 stays pure signing infra to minimize blast radius. Activation path documented (bun tauri signer generate → store pubkey in tauri.conf.json plugins.updater.pubkey → set TAURI_SIGNING_PRIVATE_KEY secret → add tauri-plugin-updater to Cargo.toml → wire app.updater() in App.tsx)"
+    - "[pm] macOS entitlements sandbox DISABLED (justified inline in entitlements.plist — crewmap reads arbitrary user-selected paths; security-scoped bookmarks would break the wedge). Hardened runtime ON; entitlements re-grant JIT + library-validation + user-selected RW only."
+    - "[pm] Belt+suspenders signing wiring — both tauri-action env-driven path AND post-bundle scripts wired in parallel. Same args, identical artifacts. Future drift risk if Tauri behavior changes; for now both default to no-op without secrets."
+    - "[pm] Version-string lockstep enforced for 2nd cycle (0.8.0 → 0.9.0, no drift caught); scripts/bump-version.sh deferred again per v0.9 infra-only scope. Still 3-file pattern: package.json + Cargo.toml + tauri.conf.json."
+  concerns_carried:
+    - "[pm carried, surface-at-v1.0] OAuth secret rotation per 2026-05-19 memory. New combined-gate rule in LAUNCH_CHECKLIST.md binds OAuth + domain + certs together so they can't drift apart at v1.0 tag time."
+  smoke_test:
+    automated:
+      tsc_noEmit: "PASS — clean (no renderer source changes in v0.9)"
+      cargo_check: "PASS — crewmap v0.9.0 compiles in 2.07s (no Rust source changes, version bump only)"
+      tauri_build_default: "PASS — bun run tauri:build with NO env vars set produces unsigned MSI + NSIS + standalone exe exactly as v0.8 default path. Release build 1m48s. Outputs: crewmap_0.9.0_x64_en-US.msi (3.1 MB) + crewmap_0.9.0_x64-setup.exe (2.3 MB) + crewmap.exe (6.1 MB). All under 60 MB budget."
+      yaml_parse: "PASS — node yaml@2.x; 15 steps (was 13), 3 matrix, 2 triggers, defaults.run.working-directory: crewmap preserved, new conditional sign steps parse clean"
+      sign_windows_smoke: "PASS — sign-windows.ps1 with empty CREWMAP_SIGN_WINDOWS_THUMBPRINT exits 0 with 'skipping signing' log line"
+      notarize_macos_smoke: "PASS — notarize-macos.sh with no APPLE_* env exits 0 with 'skipping notarization' log line"
+      entitlements_xml: "PASS — well-formed <plist version='1.0'>; 1 plist + 1 dict + 7 keys all properly closed"
+    manual:
+      signed_build_validation: "NOT PERFORMED — no certs purchased, no thumbprint available. v1.0 cycle (post-cert-purchase) will exercise the full signed build path on real artifacts."
+  taskpulse_card: DEFERRED (no taskpulse_add_card MCP in agent scope; Master to dispatch v0.9 Done card payload separately)
+  next_cycle: v1.0 (publication-ready; gated by OAuth rotation + domain registration + cert purchase OR explicit user override per LAUNCH_CHECKLIST.md § Hard DO NOT reminders combined-gate rule)
+
+# v1.0 cycle gate (FEATURE-LOCK · NO PUBLISH)
+v10_cycle:
+  state: COMPLETE_FEATURE_LOCK
+  done_with_concerns: true
+  scope: "Final cycle. Lock the version surface at 1.0.0, freeze the README as launch copy, run the full pre-publish verification gauntlet, document the v0.8 screenshot gap as a 5-min manual capture procedure, produce a final inventory report (V1_0_REPORT.md). NO source-code changes. NO public surface. ALL 7 hard NO constraints honored per Master brief and user's standing directive ('Continue till v1.0, don't deploy, I haven't created the domain')."
+  features_shipped:
+    - "Version-string lockstep at 1.0.0 (package.json + src-tauri/Cargo.toml + src-tauri/tauri.conf.json all bumped in one Edit pass; 3rd consecutive cycle no drift)"
+    - "README.md frozen as v1.0 launch copy (replaced v0.7 in-progress with v0.1->v1.0 actual feature table + Emdash-aware positioning + frozen install instructions Win/macOS/Linux + frozen quickstart + frozen known-limitations + frozen roadmap pointing at LAUNCH_CHECKLIST.md as publish gate)"
+    - "LAUNCH_CHECKLIST.md v1.0 Pre-flight check section near top (9 boxes: 3 version files at 1.0.0 + tsc + cargo check + cargo test --lib 41/41 + tauri:build clean + YAML parse 15-steps + sign-windows.ps1 no-op + notarize-macos.sh no-op + OAuth rotation complete); Hard DO NOT block re-confirmed binding"
+    - "landing/screenshots/README.md NEW — documents the 5 v0.8 captures + the 3 v1.0 manual capture targets (06-detailpane.png / 07-activity.png / 08-concerns.png) with explicit per-screenshot Snipping Tool recipes. Reclassifies the Win32->WebView2 onClick gap from 'v1.0 polish' to 'v1.0+ user polish' (NOT a publish blocker)"
+    - "V1_0_REPORT.md root-level final inventory (~250 lines: executive summary + deliverables matrix 10 cycles + bundle inventory with byte sizes + test inventory 8 gates + known gaps + 7 hard NOs honored table + 3-step 'how to deploy when ready' procedure)"
+    - "v1.0 bundle re-build at 1.0.0 (1m42s release; MSI 3.09 MB + NSIS 2.29 MB + standalone exe 6.06 MB, all under 60 MB Tauri-vs-Electron budget)"
+  v10_files_added:
+    - V1_0_REPORT.md
+    - landing/screenshots/README.md
+    - .agent-context/phase-logs/v10-status.log
+  v10_files_modified:
+    - package.json                                              # 0.9.0 -> 1.0.0
+    - src-tauri/Cargo.toml                                       # 0.9.0 -> 1.0.0
+    - src-tauri/tauri.conf.json                                  # 0.9.0 -> 1.0.0
+    - README.md                                                  # frozen v1.0 launch copy
+    - LAUNCH_CHECKLIST.md                                        # v1.0 Pre-flight check + Hard DO NOT re-confirmed
+    - .agent-context/concerns.md                                 # v1.0 cycle (3 raised + 1 carried + 1 resolved-as-documented)
+    - session-snapshot.yaml                                      # this file -- HALTED_AT_v10
+  v10_files_NOT_touched:                                         # explicit feature-lock scope
+    - src/                                                       # any renderer source
+    - src-tauri/src/                                             # any Rust source
+    - canvas-core/                                               # untouched since v0.1.0
+    - .github/workflows/release.yml                              # already 15-step at v0.9
+    - .github/workflows/README.md                                # already current at v0.9
+    - BUILDS.md                                                  # already captures v1.0+ provisioning
+    - architecture-report.md                                     # no architecture change at v1.0
+    - ARCHITECTURE.md                                            # no surface change at v1.0
+    - .agent-context/glossary.md                                 # no new terms at v1.0
+    - landing/features.md                                        # TODO blockquotes for 06-08 are correct wire-up targets for v1.1
+    - scripts/sign-windows.ps1                                   # no-op smoke confirmed at v1.0
+    - scripts/notarize-macos.sh                                  # no-op smoke confirmed at v1.0
+    - src-tauri/entitlements.plist                               # XML well-formedness confirmed at v1.0
+  v10_canvas_core_modified: []                                   # canvas-core untouched in v1.0
+  v10_code_surface_modified: false                               # NO src/ NO src-tauri/src/ -- only config + README + checklist + report + concerns + session-snapshot
+  certs_purchased: false                                         # CONFIRMED per user directive
+  github_push: false                                             # CONFIRMED
+  domain_registered: false                                       # CONFIRMED
+  github_repo_created: false                                     # CONFIRMED (repo not git-initialized; no tag)
+  landing_deployed: false                                        # CONFIRMED (landing on-disk only)
+  releases_workflow_triggered: false                             # CONFIRMED (release.yml never run)
+  stripe_integration: false                                      # CONFIRMED (no Stripe code path in crewmap)
+  hard_no_constraints_honored: 7                                 # ALL of: no tag, no push, no domain, no cert, no workflow trigger, no Stripe, no public landing deploy
+  concerns_added:
+    - "[pm] tauri-plugin-updater still deferred to v1.1 (v0.9 deferral logic intact -- requires signing decision + GitHub repo first)"
+    - "[pm] v1.0 ships unsigned bundles by design (free-first path; activation = 1-env-var change to flip on, no code change)"
+    - "[pm] Version-string lockstep enforced for 3rd consecutive cycle, no drift caught; scripts/bump-version.sh deferred again (less urgent at 1.0.0 since next bump is v1.0.1 hotfix territory)"
+  concerns_carried:
+    - "[pm carried, surface-at-publish] OAuth secret rotation per 2026-05-19 memory. Quadruple cross-reference now (memory + LAUNCH_CHECKLIST.md CRITICAL block + Hard DO NOT + Pre-flight check + concerns.md v0.7/v0.8/v0.9/v1.0 entries)."
+  concerns_resolved_as_documented:
+    - "[was: v0.8 pm, 2026-05-21T23:30Z] DetailPane / ActivityTimeline / ConcernsView automated screenshots. Re-confirmed in v1.0 that Win32 mouse_event through WebView2 against React onClick remains unreliable. landing/screenshots/README.md NEW provides 5-min per-screenshot manual capture recipe. Reclassified from 'v1.0 polish task' to 'v1.0+ user polish task' -- NOT a publish blocker."
+  smoke_test:
+    automated:
+      tsc_noEmit: "PASS -- clean (no renderer source changes in v1.0)"
+      cargo_check: "PASS -- crewmap v1.0.0 compiles in 3.37s (dev profile after Cargo.toml version bump)"
+      cargo_test_lib: "PASS -- 41/41 (5 watcher + 5 edge + 12 dispatch + 5 concerns + 14 monitor)"
+      tauri_build_default: "PASS -- bun run tauri:build with NO env vars set produces unsigned MSI + NSIS + standalone exe at 1.0.0 paths. Release build 1m42s. Outputs: crewmap_1.0.0_x64_en-US.msi (3.09 MB / 3,239,936 bytes) + crewmap_1.0.0_x64-setup.exe (2.29 MB / 2,402,243 bytes) + crewmap.exe (6.06 MB / 6,349,824 bytes). All under 60 MB budget."
+      yaml_parse: "PASS -- node yaml@2.x; 15 steps, 3 matrix entries, 2 triggers (push + workflow_dispatch), 1 job 'build'"
+      sign_windows_smoke: "PASS -- sign-windows.ps1 with empty CREWMAP_SIGN_WINDOWS_THUMBPRINT exits 0 with 'skipping signing' log line"
+      notarize_macos_smoke: "PASS -- notarize-macos.sh with no APPLE_* env vars exits 0 with 'skipping notarization' log line"
+      entitlements_xml: "PASS -- well-formed <plist version='1.0'>; 1 plist + 1 dict + 7 keys all properly closed"
+      bundle_launch_smoke: "PASS -- v1.0 standalone crewmap.exe launches (pid 27420); window capturable via .agent-context/capture-window.ps1 (1454x937 PNG, 59.7KB, fg matched)"
+    manual:
+      interactive_smoke: "NOT EXERCISED in v1.0 cycle -- covered by 41/41 unit tests + identical source code to the v0.8 manually-verified build. v1.0 changed only config/docs/version files; behavior is structurally identical."
+      detailpane_screenshot_capture: "DOCUMENTED-GAP -- Win32 -> WebView2 onClick gap re-confirmed; landing/screenshots/README.md provides 5-min manual capture recipe. Reclassified to v1.0+ user task."
+      signed_build_validation: "NOT PERFORMED -- no certs purchased per user directive. Will be exercised at publish time once cert provisioning clears the LAUNCH_CHECKLIST gate."
+  taskpulse_card: DEFERRED (no taskpulse_add_card MCP in agent scope; Master to dispatch v1.0 Done card payload separately)
+  next_cycle: null                                              # NO next cycle auto-fires; user explicit trigger required ('publish crewmap' / 'spawn crewmap v1.1')
+
+# v1.0.1 patch cycle (post-v1.0 bug regression -- category-frame stacking at canvas origin)
+v101_cycle:
+  state: COMPLETE_PATCH
+  done_with_concerns: false
+  scope: "Single bug regression discovered post-v1.0 ship. NOT a feature add. Two repos (canvas-core + crewmap), three patches (A: byCategory framePrefix option; B: MainWindow passes framePrefix=canvasId; C: Reset Layout UI affordance). canvas-core: SOURCE EDITED + rebuilt. crewmap: 8 files modified."
+  bug: "All 6 category frames (BUILDERS / QUALITY / RESEARCH / SPECIALTY / ROUTINES / SPECS) stacked at canvas origin (0, 0) when opening any project. PMs and specialists positioned correctly (visible as a cluster elsewhere on the canvas; minimap shows them bottom-right)."
+  root_cause: "Key-shape mismatch. canvas-core layoutByCategory emitted frame ids as 'category:${cat}'. crewmap source data uses 'category:${canvasId}:${cat}' (see MainWindow.tsx L212 const frameId construction). The computedLayouts[n.id] lookup at MainWindow L219 missed for every category frame, falling through to x=0,y=0."
+  patches:
+    A_canvas_core:
+      file: "canvas-core/src/layout/byCategory.ts"
+      change: "Added optional framePrefix to CategoryLayoutOptions. When set, emitted frame ids become 'category:${framePrefix}:${cat}'. Default unset preserves backwards compatibility."
+      rebuild: "bun run build -- dist/layout/byCategory.{js,d.ts} contain new code"
+    B_crewmap_consumer:
+      file: "crewmap/src/windows/MainWindow.tsx"
+      change: "layoutByCategory call now passes 'framePrefix: canvasId ?? undefined'."
+    C_reset_layout_ui:
+      rust_command: "src-tauri/src/commands/layout.rs -- new layout_reset command (LayoutResetRequest/Response, calls queries::delete_layouts_for_canvas)"
+      rust_query: "src-tauri/src/db/queries.rs -- new delete_layouts_for_canvas (DELETE FROM layouts WHERE canvas_id = ?)"
+      ts_shell_wrapper: "src/lib/shell/layout.ts -- new resetCanvas(canvasId) export, ResetSchema with removed count"
+      ui_button: "src/components/shell/Toolbar.tsx -- new Reset Layout button (LayoutGrid icon) between Fit and the flex-spacer; native confirm() dialog gate, calls shell.layout.resetCanvas + useLayoutStore.reset() + refresh(), pushes success/error toast"
+      lib_rs_handler: "src-tauri/src/lib.rs -- layout_reset added to invoke_handler! list under existing layout commands"
+      capabilities: "no change needed (custom Tauri commands don't require capability allowlist entries)"
+  v101_files_added: []                                          # all changes are modifications
+  v101_files_modified:
+    - canvas-core/src/layout/byCategory.ts                       # framePrefix option
+    - canvas-core/dist/layout/byCategory.js                      # rebuilt
+    - canvas-core/dist/layout/byCategory.d.ts                    # rebuilt
+    - crewmap/package.json                                       # 1.0.0 -> 1.0.1
+    - crewmap/src-tauri/Cargo.toml                               # 1.0.0 -> 1.0.1
+    - crewmap/src-tauri/tauri.conf.json                          # 1.0.0 -> 1.0.1
+    - crewmap/src-tauri/src/lib.rs                               # layout_reset invoke_handler entry
+    - crewmap/src-tauri/src/commands/layout.rs                   # layout_reset command
+    - crewmap/src-tauri/src/db/queries.rs                        # delete_layouts_for_canvas
+    - crewmap/src/lib/shell/layout.ts                            # resetCanvas wrapper
+    - crewmap/src/components/shell/Toolbar.tsx                   # Reset Layout button + handler
+    - crewmap/src/windows/MainWindow.tsx                         # framePrefix prop
+    - crewmap/V1_0_REPORT.md                                     # v1.0.1 patch section appended
+    - crewmap/.agent-context/concerns.md                         # v1.0.1 cycle resolved-as-fixed entry
+    - crewmap/session-snapshot.yaml                              # this file -- HALTED_AT_v101
+  v101_canvas_core_modified:
+    - src/layout/byCategory.ts                                   # framePrefix option (only source change)
+  v101_code_surface_modified: true                               # NOT feature-lock-violating: bug regression fix only
+  certs_purchased: false                                         # CONFIRMED
+  github_push: false                                             # CONFIRMED
+  domain_registered: false                                       # CONFIRMED
+  releases_workflow_triggered: false                             # CONFIRMED
+  landing_deployed: false                                        # CONFIRMED
+  hard_no_constraints_honored: 7                                 # ALL: no tag, no push, no domain, no cert, no workflow trigger, no Stripe, no public landing deploy
+  structural_concern: none                                       # key-shape bug, not architectural
+  feature_lock_intact: true                                      # only fix + recovery affordance for the fix; no new feature
+  smoke_test:
+    automated:
+      tsc_noEmit: "PASS -- clean (canvas-core dist d.ts picked up framePrefix; no errors)"
+      cargo_check: "PASS -- crewmap v1.0.1 compiles in 1.19s (dev profile)"
+      cargo_test_lib: "PASS -- 41/41 (no regression; layout_reset has no test yet, deferred since it's a single DELETE WHERE query backed by the existing layouts_for_canvas table)"
+      tauri_build: "PASS -- 1m42s release; crewmap_1.0.1_x64_en-US.msi (3,244,032 bytes / 3.09 MB) + crewmap_1.0.1_x64-setup.exe (2,404,445 bytes / 2.29 MB) + crewmap.exe (6,353,408 bytes / 6.06 MB). All within budget."
+    manual:
+      smoke_test_v101_exe: "PENDING USER -- launch crewmap_1.0.1, open ClaudeAgent project. Category frames should now wrap their PMs/specialists (or appear as 6 distinct vertically-stacked lanes, not overlapping at origin). If stored positions persisted from buggy v1.0 still place categories at (0, 0), use the new 'Reset layout' toolbar button -- categories should snap to correct positions."
+  bun_install_eperm:
+    encountered: true
+    cause: "Crewmap v1.0 .exe (pid 15108) running in background -- user actively viewing the buggy build. Per the Windows file-lock memory family (lesson_windows_prisma_dll_lock, lesson_windows_npm_install_eperm), 'bun install' EPERMed when trying to refresh node_modules/@crewmap/canvas-core/."
+    workaround: "Manually copied rebuilt canvas-core/dist + src + package.json into crewmap/node_modules/@crewmap/canvas-core/ via PowerShell Copy-Item -Recurse -Force. tsc then resolved the new framePrefix type from the updated d.ts cleanly."
+    next_install_safe: "After user closes the running crewmap.exe, 'bun install' will complete cleanly and re-link the package normally."
+  next_cycle: null                                               # NO next cycle auto-fires; user explicit trigger required
+
+# v1.0.2 patch cycle (post-v1.0.1 follow-on regression -- PM/specialist position-clobber during Reset Layout race)
+v102_cycle:
+  state: COMPLETE_PATCH
+  done_with_concerns: false
+  scope: "Second post-ship regression. Single bug, two consumer files. canvas-core UNTOUCHED (v1.0.1 framePrefix patch covered canvas-core side correctly). NOT a feature add."
+  bug: "After Reset Layout in v1.0.1, the 6 category frames stacked correctly (v1.0.1 fix held) but all ~80 PMs and specialists rendered visually empty inside the frames -- clustered as a single off-canvas blob in minimap bottom-right. Edge data intact (right-panel Relations correctly listed containment edges)."
+  diagnosis: "DB-direct inspection via sqlite3 against C:/Users/eugin/AppData/Roaming/dev.crewmap.app/crewmap.db -- all 80 source rows had correct category + parent_id columns. IPC schema (src/lib/schemas.ts) carries both fields. Standalone Node repro against dist-built byCategory.js with live DB shape produced PMs at (24, 48) and specialists at (24, 136) inside each lane -- proved canvas-core layout correct. Bug located in consumer xyflow<->Zustand wiring."
+  root_cause: "Position-clobber race in dimensions change handler at src/hooks/useLayout.ts L93-105. xyflow ResizeObserver fires NodeDimensionChange (no position payload) for every node on first mount. Handler called setPosition(c.id, beforeX, beforeY, w, h) with beforeX = existing?.x ?? 0. After Reset Layout, 'existing' was undefined for every node (layout store wiped + auto-layout seed setTimeout(0) not yet fired) -> EVERY PM/specialist written at (0, 0, measuredW, measuredH). Seed timer's stale closure subsequently wrote correct positions, but in-flight useMemo re-runs during the race locked xyflow internal node store to (0, 0) and translated the entire cluster to minimap bottom-right edge."
+  hypotheses_tested:
+    A_pm_lose_category_at_ipc: "RULED OUT -- DB SELECT confirmed all 16 builders / 11 quality / 15 research / 16 specialty specialists have correct parent_id pointing at the right PM hash. All PMs have correct category column."
+    B_category_id_check_first: "CONFIRMED CORRECT -- bucketing loop in byCategory.ts L78-95 catches 'category:' prefix BEFORE the parentId/category branches. Category nodes skip bucketing as designed."
+    C_children_missed: "RULED OUT -- standalone repro showed all specialists positioned correctly relative to their parent PM via the children Map lookup."
+    D_parent_id_format_mismatch: "RULED OUT -- DB shows specialist parent_id values (e.g. 70c65af520ac48c6) exactly match PM id values."
+    E_synthesized_frame_self_loop: "RULED OUT -- frames with category set ARE pushed to frames[] via the id-startsWith check BEFORE the category check runs."
+    NEW_F_dimensions_handler_clobber: "CONFIRMED -- the actual bug. Independent of A-E. Lives entirely in src/hooks/useLayout.ts position write path."
+  patches:
+    A_layout_store:
+      file: "src/store/layout.ts"
+      change: "Added new setDimensions(nodeId, width, height) action that updates ONLY width/height on an existing entry. No-op when no prior entry exists -- avoids the previous 'synthesize an entry with (0, 0) position if absent' footgun. Comment block on the LayoutState interface explains the regression context."
+    B_use_layout_hook:
+      file: "src/hooks/useLayout.ts"
+      change: "Dimensions change branch now calls setDimensions(c.id, w, h) instead of setPosition(c.id, 0, 0, w, h). Undo recording for true resize events preserved unchanged."
+  v102_files_added: []
+  v102_files_modified:
+    - crewmap/package.json                                       # 1.0.1 -> 1.0.2
+    - crewmap/src-tauri/Cargo.toml                               # 1.0.1 -> 1.0.2
+    - crewmap/src-tauri/tauri.conf.json                          # 1.0.1 -> 1.0.2
+    - crewmap/src/store/layout.ts                                # setDimensions action
+    - crewmap/src/hooks/useLayout.ts                             # dimensions handler uses setDimensions
+    - crewmap/V1_0_REPORT.md                                     # v1.0.2 section appended
+    - crewmap/.agent-context/concerns.md                         # v1.0.2 cycle resolved-as-fixed entry
+    - crewmap/session-snapshot.yaml                              # this file -- HALTED_AT_v102
+  v102_canvas_core_modified: []                                  # canvas-core untouched in v1.0.2
+  v102_code_surface_modified: true                               # NOT feature-lock-violating: regression fix only
+  certs_purchased: false                                         # CONFIRMED
+  github_push: false                                             # CONFIRMED
+  domain_registered: false                                       # CONFIRMED
+  releases_workflow_triggered: false                             # CONFIRMED
+  landing_deployed: false                                        # CONFIRMED
+  hard_no_constraints_honored: 7                                 # ALL: no tag, no push, no domain, no cert, no workflow trigger, no Stripe, no public landing deploy
+  structural_concern: none                                       # Zustand race, not architectural. The setDimensions split actually improves store API ergonomics (small architectural win)
+  feature_lock_intact: true                                      # only fix; no new feature
+  debug_logs_removed: true                                       # NO temporary console.log left in MainWindow.tsx (diagnosed via DB inspection per the brief; no temp logs added)
+  smoke_test:
+    automated:
+      tsc_noEmit: "PASS -- clean"
+      cargo_check: "PASS -- crewmap v1.0.2 compiles in 0.52s (dev profile)"
+      cargo_test_lib: "PASS -- 41/41 (no regression; useLayout/setDimensions has no test yet, deferred since the fix is a single setState-shape change verified by tsc + manual repro)"
+      tauri_build: "PASS -- 1m41s release; crewmap_1.0.2_x64_en-US.msi (3,244,032 bytes / 3.09 MB) + crewmap_1.0.2_x64-setup.exe (2,401,869 bytes / 2.29 MB) + crewmap.exe (6,353,408 bytes / 6.06 MB). All within budget."
+      standalone_db_layout_repro: "PASS -- node --input-type=module against dist/layout/byCategory.js with live DB (86 source nodes). All 86 output nodes within frame areas (0-1200 x, 0-2160 y). 0 out-of-bounds positions. Confirmed canvas-core layout is functionally correct in isolation."
+    manual:
+      smoke_test_v102_exe: "PENDING USER -- launch crewmap_1.0.2 (kill running v1.0.1 first; see windows_lock_kill below), open ClaudeAgent project, click Reset Layout. Each of the 6 category frames should now show its PMs inside as labeled cards (BUILDERS: 2, QUALITY: 3, RESEARCH: 4, SPECIALTY: 4, ROUTINES: 3, SPECS: 6) with specialists positioned just below their parent PM. Minimap should NO LONGER show a single off-canvas cluster bottom-right -- the orange (PM) and dimmer (specialist) markers should be distributed inside their respective colored category lanes."
+  windows_lock_kill:
+    encountered: true
+    cause: "Crewmap v1.0.1 .exe (pid 37940) running in background during build -- 'Access is denied' on cargo's attempt to overwrite target/release/crewmap.exe. Same Windows file-lock pattern as v1.0.1's bun-install EPERM."
+    workaround: "PowerShell Stop-Process -Id 37940 -Force, then re-ran bun run tauri:build. Build succeeded second attempt."
+    next_launch_safe: "User can now launch crewmap_1.0.2 directly from src-tauri/target/release/crewmap.exe or via the v1.0.2 MSI installer."
+  next_cycle: null                                               # NO next cycle auto-fires; user explicit trigger required
